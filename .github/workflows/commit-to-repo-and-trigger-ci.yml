@@ -20,10 +20,6 @@ on:
     secrets:
       CLONE_PUSH_REPOS:
         required: true
-      KOSLI_API_TOKEN_STAGING:
-        required: false
-      KOSLI_API_TOKEN_PROD:
-        required: false
 
 jobs:
   commit-to-repo:
@@ -72,26 +68,11 @@ jobs:
         # is awaited once for the whole fleet by the await-selected-repos-ci consolidator,
         # via batched GraphQL. Holding each leg to a single REST call keeps the shared
         # CLONE_PUSH_REPOS token's 5000-request/hour primary limit independent of fan-out size.
+        # Only the scope is sent. Dispatch inputs show in plain text in the target
+        # repo's public run logs, so the target reads its Kosli API token from the
+        # org secret matching the scope, never from an input.
         run: |
-          # Setup where triggered workflow will attest to
-          case "${{ inputs.scope }}" in
-            staging)
-              KOSLI_HOST="https://staging.app.kosli.com"
-              KOSLI_API_TOKEN="${{ secrets.KOSLI_API_TOKEN_STAGING }}"
-              ;;
-            prod)
-              KOSLI_HOST="https://app.kosli.com"
-              KOSLI_API_TOKEN="${{ secrets.KOSLI_API_TOKEN_PROD }}"
-              ;;
-            both)
-              KOSLI_HOST="https://app.kosli.com,https://staging.app.kosli.com"
-              KOSLI_API_TOKEN="${{ secrets.KOSLI_API_TOKEN_PROD }},${{ secrets.KOSLI_API_TOKEN_STAGING }}"
-              ;;
-          esac
-
-          # Trigger the workflow, telling it where to attest to
           gh workflow run main.yml \
             --repo "kosli-demo/${REPO_NAME}" \
             --ref main \
-            --field kosli_host="${KOSLI_HOST}" \
-            --field kosli_api_token="${KOSLI_API_TOKEN}"
+            --field scope="${{ inputs.scope }}"

@@ -189,8 +189,6 @@ jobs:
       exists: ${{ matrix.exists }}
     secrets:
       CLONE_PUSH_REPOS: ${{ secrets.CLONE_PUSH_REPOS }}
-      KOSLI_API_TOKEN_STAGING: ${{ secrets.KOSLI_API_TOKEN_STAGING }}
-      KOSLI_API_TOKEN_PROD: ${{ secrets.KOSLI_API_TOKEN_PROD }}
 
 
   # Waits for every selected repo's dispatched CI to finish before the snapshot runs, so
