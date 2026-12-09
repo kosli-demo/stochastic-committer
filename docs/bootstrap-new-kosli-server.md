@@ -55,32 +55,19 @@ compliant.
 
 ## Procedure
 
-1. **Confirm the target server and secrets.** The `scope` input decides which
-   Kosli host is written to:
-
-   | scope     | Kosli host(s)                                              |
-   |-----------|------------------------------------------------------------|
-   | `staging` | `https://staging.app.kosli.com`                            |
-   | `prod`    | `https://app.kosli.com`                                    |
-   | `both`    | both of the above                                          |
-
-   The corresponding `KOSLI_API_TOKEN_STAGING` / `KOSLI_API_TOKEN_PROD` secrets
-   must be set for the server you are booting.
+1. **Confirm the secret.** The demo writes only to `https://app.kosli.com`,
+   using the `KOSLI_API_TOKEN_PROD` org secret, which must be set.
 
 2. **Dispatch the bootstrap run.** Trigger `stochastic-committer.yml` via
-   `workflow_dispatch` with the bootstrap parameters. For example, to boot
-   `app.kosli.com`:
+   `workflow_dispatch` with the bootstrap parameters:
 
    ```
    gh workflow run stochastic-committer.yml \
      --repo kosli-demo/stochastic-committer \
      --ref main \
-     --field scope=prod \
      --field repo_count=200 \
      --field repo_chance=100
    ```
-
-   (Use `scope=staging` for `staging.app.kosli.com`, or `scope=both`.)
 
 3. **Wait for the run to finish and check the environment.** After
    `simulate-k8s-deployments-from-selected-repos` completes, the `staging`

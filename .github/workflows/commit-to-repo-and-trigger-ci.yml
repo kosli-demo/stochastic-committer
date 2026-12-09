@@ -3,9 +3,6 @@ name: 📦 Commit to repo and run CI
 on:
   workflow_call:
     inputs:
-      scope:
-        type: string
-        required: true
       repo_name:
         type: string
         required: true
@@ -68,11 +65,10 @@ jobs:
         # is awaited once for the whole fleet by the await-selected-repos-ci consolidator,
         # via batched GraphQL. Holding each leg to a single REST call keeps the shared
         # CLONE_PUSH_REPOS token's 5000-request/hour primary limit independent of fan-out size.
-        # Only the scope is sent. Dispatch inputs show in plain text in the target
-        # repo's public run logs, so the target reads its Kosli API token from the
-        # org secret matching the scope, never from an input.
+        # No inputs are sent. Dispatch inputs show in plain text in the target
+        # repo's public run logs, so the target attests to prod with the Kosli
+        # API token read from the org secret, never from an input.
         run: |
           gh workflow run main.yml \
             --repo "kosli-demo/${REPO_NAME}" \
-            --ref main \
-            --field scope="${{ inputs.scope }}"
+            --ref main

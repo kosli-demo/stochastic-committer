@@ -12,26 +12,20 @@ name: 📦 Report a fake ECS snapshot
 on:
   workflow_call:
     inputs:
-      scope:
-        description: 'Where to report to: staging, prod, or both'
-        type: string
-        required: true
       selected_repos:
         description: 'JSON list of repos committed this run (from select-n-repos), each with its ecs block and env'
         type: string
         required: true
     secrets:
-      KOSLI_API_TOKEN_STAGING:
-        required: true
       KOSLI_API_TOKEN_PROD:
         required: true
 
+# The demo reports only to prod.
 env:
   KOSLI_ORG: ${{ vars.KOSLI_ORG }}
-  SCOPE: ${{ inputs.scope }}
+  KOSLI_HOST: https://app.kosli.com
+  KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN_PROD }}
   SELECTED_REPOS: ${{ inputs.selected_repos }}
-  KOSLI_API_TOKEN_STAGING: ${{ secrets.KOSLI_API_TOKEN_STAGING }}
-  KOSLI_API_TOKEN_PROD: ${{ secrets.KOSLI_API_TOKEN_PROD }}
 
 jobs:
   snapshot-ecs:
@@ -68,22 +62,13 @@ jobs:
           fi
           printf '%s' "${ENVS[0]}" > env.txt
 
-          # Attestation records are host-independent (the real image digest is the
-          # same on every host), so fetch each ecs repo's flow once, from the first
-          # host in scope.
-          case "${SCOPE}" in
-            prod|both) FETCH_HOST="https://app.kosli.com" ; FETCH_TOKEN="${KOSLI_API_TOKEN_PROD}" ;;
-            staging)   FETCH_HOST="https://staging.app.kosli.com" ; FETCH_TOKEN="${KOSLI_API_TOKEN_STAGING}" ;;
-            *) echo "unknown scope: ${SCOPE}" ; exit 1 ;;
-          esac
-
           echo '{}' > artifacts.json
           for repo in $(jq -r '.[] | .repo_name' selected_repos.json); do
             body="$(mktemp)"
             code="$(curl --silent --show-error --retry 5 --retry-max-time 120 \
               --output "${body}" --write-out '%{http_code}' \
-              --header "Authorization: Bearer ${FETCH_TOKEN}" \
-              "${FETCH_HOST}/api/v2/artifacts/${KOSLI_ORG}/${repo}-ci")"
+              --header "Authorization: Bearer ${KOSLI_API_TOKEN}" \
+              "${KOSLI_HOST}/api/v2/artifacts/${KOSLI_ORG}/${repo}-ci")"
             # Skip a repo whose flow has no artifacts yet (e.g. its CI failed this
             # run): never fabricate a change; the readback carries it if present.
             if [ "${code}" = "200" ] && [ "$(jq 'length' "${body}")" -gt 0 ]; then
@@ -106,9 +91,7 @@ jobs:
           # the same kosli assert artifact check base's main.yml runs before its
           # deploy job. A non-compliant (or unassertable) artifact is dropped here,
           # so it never enters fresh facts and the env keeps its last-good version
-          # via the readback. Assert against the host we fetched the flow from.
-          export KOSLI_HOST="${FETCH_HOST}"
-          export KOSLI_API_TOKEN="${FETCH_TOKEN}"
+          # via the readback.
           echo '[]' > gated.json
           while read -r record; do
             repo="$(jq -r '.repo_name' <<< "${record}")"
@@ -129,7 +112,7 @@ jobs:
           python3 bin/ecs_build_fresh_facts.py \
             --all-repos selected_repos.json --attested attested.json > fresh.json
 
-      - name: Reconcile against readback and report, per host
+      - name: Reconcile against readback and report
         run: |
           set -Eeuo pipefail
           ENV="$(cat env.txt)"
@@ -138,56 +121,43 @@ jobs:
             exit 0
           fi
 
-          case "${SCOPE}" in
-            staging) HOSTS=("https://staging.app.kosli.com") ; TOKENS=("${KOSLI_API_TOKEN_STAGING}") ;;
-            prod)    HOSTS=("https://app.kosli.com") ; TOKENS=("${KOSLI_API_TOKEN_PROD}") ;;
-            both)    HOSTS=("https://app.kosli.com" "https://staging.app.kosli.com")
-                     TOKENS=("${KOSLI_API_TOKEN_PROD}" "${KOSLI_API_TOKEN_STAGING}") ;;
-            *) echo "unknown scope: ${SCOPE}" ; exit 1 ;;
-          esac
+          # Read the current snapshot. An env with no snapshots yet returns
+          # 400 (the -1 index cannot resolve against 0 snapshots) - we treat
+          # that as empty (bootstrap). 404 (env not found) is treated the same.
+          code="$(curl --silent --show-error --retry 5 --retry-max-time 120 \
+            --output current.json --write-out '%{http_code}' \
+            --header "Authorization: Bearer ${KOSLI_API_TOKEN}" \
+            "${KOSLI_HOST}/api/v2/snapshots/${KOSLI_ORG}/${ENV}/-1")"
+          if [ "${code}" = "200" ]; then
+            : # use current.json as read back
+          elif [ "${code}" = "400" ] || [ "${code}" = "404" ]; then
+            echo '{"artifacts":[]}' > current.json
+          else
+            echo "GET snapshot failed on ${KOSLI_HOST}: ${code}"
+            cat current.json
+            exit 1
+          fi
 
-          for i in "${!HOSTS[@]}"; do
-            host="${HOSTS[$i]}"
-            token="${TOKENS[$i]}"
+          # Build the overlap snapshot (old + new for any repo that changed this
+          # run) and the final snapshot (new only), both from the same readback.
+          python3 bin/ecs_build_snapshot.py --current current.json --fresh fresh.json --blue-green > overlap.json
+          python3 bin/ecs_build_snapshot.py --current current.json --fresh fresh.json > report.json
 
-            # Read the current snapshot. An env with no snapshots yet returns
-            # 400 (the -1 index cannot resolve against 0 snapshots) - we treat
-            # that as empty (bootstrap). 404 (env not found) is treated the same.
-            code="$(curl --silent --show-error --retry 5 --retry-max-time 120 \
-              --output current.json --write-out '%{http_code}' \
-              --header "Authorization: Bearer ${token}" \
-              "${host}/api/v2/snapshots/${KOSLI_ORG}/${ENV}/-1")"
-            if [ "${code}" = "200" ]; then
-              : # use current.json as read back
-            elif [ "${code}" = "400" ] || [ "${code}" = "404" ]; then
-              echo '{"artifacts":[]}' > current.json
-            else
-              echo "GET snapshot failed on ${host}: ${code}"
-              cat current.json
-              exit 1
-            fi
+          put() {
+            curl --fail --silent --show-error --retry 5 --retry-max-time 120 \
+              --request PUT \
+              --header "Authorization: Bearer ${KOSLI_API_TOKEN}" \
+              --header "Content-Type: application/json" \
+              --data @"${1}" \
+              "${KOSLI_HOST}/api/v2/environments/${KOSLI_ORG}/${ENV}/report/ECS"
+          }
 
-            # Build the overlap snapshot (old + new for any repo that changed this
-            # run) and the final snapshot (new only), both from the same readback.
-            python3 bin/ecs_build_snapshot.py --current current.json --fresh fresh.json --blue-green > overlap.json
-            python3 bin/ecs_build_snapshot.py --current current.json --fresh fresh.json > report.json
-
-            put() {
-              curl --fail --silent --show-error --retry 5 --retry-max-time 120 \
-                --request PUT \
-                --header "Authorization: Bearer ${token}" \
-                --header "Content-Type: application/json" \
-                --data @"${1}" \
-                "${host}/api/v2/environments/${KOSLI_ORG}/${ENV}/report/ECS"
-            }
-
-            # When a repo changed, PUT the overlap (2 artifacts) first so it lingers
-            # for one snapshot, then the final (1 artifact) which drains the old one.
-            # When nothing changed the two are identical, so PUT once.
-            if ! cmp --silent overlap.json report.json; then
-              put overlap.json
-              echo "reported overlap ${ENV} to ${host}"
-            fi
-            put report.json
-            echo "reported ${ENV} to ${host}"
-          done
+          # When a repo changed, PUT the overlap (2 artifacts) first so it lingers
+          # for one snapshot, then the final (1 artifact) which drains the old one.
+          # When nothing changed the two are identical, so PUT once.
+          if ! cmp --silent overlap.json report.json; then
+            put overlap.json
+            echo "reported overlap ${ENV} to ${KOSLI_HOST}"
+          fi
+          put report.json
+          echo "reported ${ENV} to ${KOSLI_HOST}"

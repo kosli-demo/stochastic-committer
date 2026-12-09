@@ -17,13 +17,12 @@ Each `.github/workflows/main-cronjob.yml` run (scheduled every 6 hours) calls
 3. Creates any repos that do not yet exist on GitHub.
 4. Fans out in parallel, making a simulated commit to each chosen repo and
    running its CI pipeline.
-5. Snapshots all `repo_count` repos to Kosli (staging and/or prod).
+5. Snapshots all `repo_count` repos to Kosli at `https://app.kosli.com`.
 
 ## Inputs
 
 | Input | Description | workflow_call default | workflow_dispatch default |
 |---|---|---|---|
-| `scope` | Where to attest: `staging`, `prod`, or `both` | `both` | (required choice) |
 | `repo_count` | How many repos to draw from the pool | `100` | `30` |
 | `repo_chance` | Percentage chance (1-100) that each repo receives a commit this run | `5` | `10` |
 

@@ -27,8 +27,6 @@ on:
     secrets:
       CLONE_PUSH_REPOS:
         required: true
-      KOSLI_API_TOKEN_STAGING:
-        required: true
       KOSLI_API_TOKEN_PROD:
         required: true
 
@@ -182,7 +180,6 @@ jobs:
         include: ${{ fromJSON(needs.select-n-repos.outputs.selected_repos) }}
     uses: ./.github/workflows/commit-to-repo-and-trigger-ci.yml
     with:
-      scope: prod
       repo_name: ${{ matrix.repo_name }}
       # Lets trigger-ci skip the workflow-availability poll for repos that already exist
       # (only newly-created repos need it), cutting GitHub API calls per leg.
@@ -319,10 +316,8 @@ jobs:
     if: ${{ always() && needs.select-n-repos.result == 'success' }}
     uses: ./.github/workflows/snapshot-k8s.yml
     with:
-      scope: prod
       selected_repos: ${{ needs.select-n-repos.outputs.selected_k8s_repos }}
     secrets:
-      KOSLI_API_TOKEN_STAGING: ${{ secrets.KOSLI_API_TOKEN_STAGING }}
       KOSLI_API_TOKEN_PROD: ${{ secrets.KOSLI_API_TOKEN_PROD }}
 
   simulate-ecs-deployments-from-selected-repos:
@@ -333,8 +328,6 @@ jobs:
     if: ${{ always() && needs.select-n-repos.result == 'success' }}
     uses: ./.github/workflows/snapshot-ecs.yml
     with:
-      scope: prod
       selected_repos: ${{ needs.select-n-repos.outputs.selected_ecs_repos }}
     secrets:
-      KOSLI_API_TOKEN_STAGING: ${{ secrets.KOSLI_API_TOKEN_STAGING }}
       KOSLI_API_TOKEN_PROD: ${{ secrets.KOSLI_API_TOKEN_PROD }}
