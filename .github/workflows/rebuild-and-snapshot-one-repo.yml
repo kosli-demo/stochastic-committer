@@ -44,14 +44,17 @@ jobs:
         with:
           egress-policy: audit
 
+      - uses: actions/checkout@v6
+        with:
+          repository: kosli-demo/base
+          path: base
+          sparse-checkout: data
+
       - name: Pick the repo's entry from base/data/all-repos.json
         id: pick
         run: |
           set -Eeuo pipefail
-          URL=https://raw.githubusercontent.com/kosli-demo/base/refs/heads/main/data/all-repos.json
-          curl --fail --retry 5 --retry-max-time 120 --silent --show-error --output all_repos.json "${URL}"
-
-          ENTRY="$(jq --compact-output --arg name "${REPO_NAME}" '.[] | select(.repo_name == $name)' all_repos.json)"
+          ENTRY="$(jq --compact-output --arg name "${REPO_NAME}" '.[] | select(.repo_name == $name)' base/data/all-repos.json)"
           if [ -z "${ENTRY}" ]; then
             echo "repo '${REPO_NAME}' not found in all-repos.json"
             exit 1

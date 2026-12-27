@@ -66,14 +66,19 @@ jobs:
 
       - uses: actions/checkout@v6
 
+      # Provides data/all-repos.json, the list of demo repos to select from.
+      - uses: actions/checkout@v6
+        with:
+          repository: kosli-demo/base
+          path: base
+          sparse-checkout: data
+
       - name: Select repo names
         id: set-repos
         env:
           GH_TOKEN: ${{ secrets.CLONE_PUSH_REPOS }}
         run: |
-          URL=https://raw.githubusercontent.com/kosli-demo/base/refs/heads/main/data/all-repos.json
-          curl --fail --retry 5 --retry-max-time 120 --output all_repos.json --show-error --silent "${URL}"
-          ./bin/select_repos.py all_repos.json ${REPO_COUNT} ${REPO_CHANCE} > n_repos.json
+          ./bin/select_repos.py base/data/all-repos.json ${REPO_COUNT} ${REPO_CHANCE} > n_repos.json
           SELECTED_REPOS="$(jq --compact-output '[.[] | select(.selected == true)]' n_repos.json)"
 
           # Partition the selected repos by deploy target so each snapshot workflow

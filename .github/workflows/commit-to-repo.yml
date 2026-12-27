@@ -27,7 +27,21 @@ jobs:
           git config --global user.name "${{ github.actor }}"
           git config --global user.email "${{ github.event.sender.login }}@users.noreply.github.com"
 
+      # Provides the commit message and author pools. This is a checkout, and not a
+      # curl of the two files from raw.githubusercontent.com, because that CDN
+      # repeatedly returns 503s for longer than curl --retry 5 lasts (about 31s).
+      # It failed the nightly runs of 2026-12-26 and 2026-12-27. This job runs once
+      # per selected repo, so one failed fetch in any of them fails the whole run.
+      # The commit step already needs github.com for its clones, so a checkout adds
+      # no other host to depend on.
+      - uses: actions/checkout@v6
+        with:
+          path: stochastic-committer
+          sparse-checkout: data
+
       - name: Commit to repo
+        env:
+          POOLS_DIR: ${{ github.workspace }}/stochastic-committer/data
         run: |
           gh repo clone "kosli-demo/${REPO_NAME}"
           mv "${REPO_NAME}"/.git /tmp
@@ -40,13 +54,9 @@ jobs:
 
           # Pick a random commit message and author so the demo git history -- and the
           # resulting Kosli provenance -- look like real team activity rather than one
-          # bot repeating "Simulated commit". Fetched from raw.githubusercontent, a CDN
-          # with no per-token rate limit, the same way all-repos.json is fetched.
-          raw="https://raw.githubusercontent.com/kosli-demo/stochastic-committer/refs/heads/main/data"
-          curl --fail --retry 5 --retry-max-time 120 --silent --show-error --output /tmp/commit-messages.json "${raw}/commit-messages.json"
-          curl --fail --retry 5 --retry-max-time 120 --silent --show-error --output /tmp/authors.json "${raw}/authors.json"
-          MESSAGE="$(jq --raw-output '.[]' /tmp/commit-messages.json | shuf --head-count=1)"
-          AUTHOR="$(jq --compact-output '.[]' /tmp/authors.json | shuf --head-count=1)"
+          # bot repeating "Simulated commit".
+          MESSAGE="$(jq --raw-output '.[]' "${POOLS_DIR}/commit-messages.json" | shuf --head-count=1)"
+          AUTHOR="$(jq --compact-output '.[]' "${POOLS_DIR}/authors.json" | shuf --head-count=1)"
           AUTHOR_NAME="$(jq --raw-output '.name' <<< "${AUTHOR}")"
           AUTHOR_EMAIL="$(jq --raw-output '.email' <<< "${AUTHOR}")"
 
