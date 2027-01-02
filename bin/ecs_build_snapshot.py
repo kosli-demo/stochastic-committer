@@ -2,8 +2,8 @@
 """Build the next fake ECS environment snapshot report for Kosli.
 
 Reconciles the current snapshot with this run's fresh facts (new or changed
-repos) into the report payload for
-  PUT /api/v2/environments/{org}/{env}/report/ECS
+repos) into the version 1 environment report for
+  PUT /api/v2/environments/{org}/{env}/report
 
 With no --current snapshot this is the bootstrap case: every fresh fact is
 introduced as a running artifact. Repos in --current that are not in --fresh are
@@ -12,11 +12,9 @@ copied verbatim, so unchanged repos never need re-harvesting and do not churn.
 
 import argparse
 import json
-import re
 import sys
 
-
-_DIGEST_RE = re.compile(r"^[a-f0-9]{64}$")
+from environment_report_v1 import component, full_report, utc_time
 
 
 def repo_name_from_image_ref(image_ref):
@@ -25,30 +23,44 @@ def repo_name_from_image_ref(image_ref):
     return last_segment.split("@", 1)[0].split(":", 1)[0]
 
 
-def _validate_digest(digest, image_ref):
-    """Raise ValueError unless digest is a bare 64-hex sha256 (no sha256: prefix)."""
-    if not isinstance(digest, str) or not _DIGEST_RE.match(digest):
-        raise ValueError(
-            f"digest for '{image_ref}' must be 64 lowercase hex chars "
-            f"(no 'sha256:' prefix), got '{digest}'"
-        )
+def build_report(facts):
+    """The report of every service the facts' tasks run for, in the order the
+    services first appear."""
+    tasks_by_service = {}
+    for fact in facts:
+        service = (fact["cluster_name"], fact["service_name"])
+        tasks_by_service.setdefault(service, []).append(fact)
+    return full_report(
+        service_workload(cluster_name, service_name, tasks)
+        for (cluster_name, service_name), tasks in tasks_by_service.items()
+    )
 
 
-def artifact_entry(fact):
-    """Build one EcsTaskData wire entry from a facts dict."""
-    _validate_digest(fact["digest"], fact["image_ref"])
+def service_workload(cluster_name, service_name, tasks):
+    """One service as a workload, with an instance per task. Its components are
+    what its first task runs, which in a blue-green overlap is the green one."""
+    components = [component(tasks[0])]
     return {
-        "taskArn": fact["task_arn"],
-        "cluster_name": fact["cluster_name"],
-        "service_name": fact["service_name"],
-        "digests": {fact["image_ref"]: fact["digest"]},
-        "creationTimestamp": fact["creation_timestamp"],
+        "name": service_name,
+        "kind": "service",
+        "metadata": {"aws.ecs.cluster.name": cluster_name},
+        "components": components,
+        "instances": [task_instance(task, components) for task in tasks],
     }
 
 
-def build_report(facts):
-    """Assemble the ECS report payload from an iterable of facts dicts."""
-    return {"type": "ECS", "artifacts": [artifact_entry(fact) for fact in facts]}
+def task_instance(task, service_components):
+    """One task as an instance, with components of its own only when it runs
+    something other than its service's components, as a blue task does."""
+    instance = {
+        "id": task["task_arn"],
+        "started_at": utc_time(task["creation_timestamp"]),
+    }
+    components = [component(task)]
+    if components == service_components:
+        return instance
+    else:
+        return {**instance, "components": components}
 
 
 def facts_from_snapshot(snapshot):

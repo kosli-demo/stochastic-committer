@@ -19,13 +19,26 @@ test_fresh_facts_feed_the_snapshot_builder_into_a_valid_report()
 {
   run_pipeline
   assert_status_0
-  assertEquals "type"              "ECS" "$(jq -r '.type' "${stdoutF}")"
-  assertEquals "artifact count"    "1" "$(jq '.artifacts | length' "${stdoutF}")"
-  assertEquals "digest mapping"    "${DIGEST}" "$(jq -r --arg r "${IMAGE_REF}" '.artifacts[0].digests[$r]' "${stdoutF}")"
-  assertEquals "taskArn"           "${TASK_ARN}" "$(jq -r '.artifacts[0].taskArn' "${stdoutF}")"
-  assertEquals "cluster_name"      "beta" "$(jq -r '.artifacts[0].cluster_name' "${stdoutF}")"
-  assertEquals "service_name"      "risk-service" "$(jq -r '.artifacts[0].service_name' "${stdoutF}")"
-  assertEquals "creationTimestamp" "1783500000" "$(jq '.artifacts[0].creationTimestamp' "${stdoutF}")"
+  assert_report_equals <<EOF
+{
+  "schema_version": "1",
+  "scope": {"all": true},
+  "claims": [
+    {
+      "type": "workload.observed",
+      "workload": {
+        "name": "risk-service",
+        "kind": "service",
+        "metadata": {"aws.ecs.cluster.name": "beta"},
+        "components": [
+          {"name": "risk-service", "artifact": {"name": "${IMAGE_REF}", "fingerprint": "${DIGEST}"}}
+        ],
+        "instances": [{"id": "${TASK_ARN}", "started_at": "2026-07-08T08:40:00Z"}]
+      }
+    }
+  ]
+}
+EOF
 }
 
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -44,4 +57,5 @@ run_pipeline()
 
 echo "::${0##*/}"
 . ${my_dir}/shunit2_helpers.sh
+. ${my_dir}/environment_report_v1_helpers.sh
 . ${my_dir}/shunit2
