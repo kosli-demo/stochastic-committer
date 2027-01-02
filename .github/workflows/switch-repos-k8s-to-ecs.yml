@@ -28,7 +28,6 @@ env:
   ECS_COUNT: 87
   # The demo reports only to prod.
   KOSLI_HOST: https://app.kosli.com
-  KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN_PROD }}
 
 jobs:
   flip-base-data:
@@ -84,6 +83,9 @@ jobs:
   evict-from-k8s:
     needs: [flip-base-data]
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@v2
@@ -91,6 +93,11 @@ jobs:
           egress-policy: audit
 
       - uses: actions/checkout@v6
+
+      - name: Get Kosli credentials
+        uses: kosli-demo/actions/.github/actions/kosli-credentials@main
+        with:
+          kosli_service_account: ${{ vars.KOSLI_SERVICE_ACCOUNT }}
 
       - name: Drop the switched repos from staging-k8s
         env:
@@ -142,7 +149,8 @@ jobs:
     # leaves staging-k8s before it enters staging-ecs. If evict fails, this is
     # skipped rather than creating a lingering double-count.
     uses: ./.github/workflows/snapshot-ecs.yml
+    permissions:
+      id-token: write
+      contents: read
     with:
       selected_repos: ${{ needs.flip-base-data.outputs.switched_repos }}
-    secrets:
-      KOSLI_API_TOKEN_PROD: ${{ secrets.KOSLI_API_TOKEN_PROD }}

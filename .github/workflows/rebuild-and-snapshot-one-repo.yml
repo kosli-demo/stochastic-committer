@@ -144,16 +144,18 @@ jobs:
     needs: [select-one, await-ci]
     if: ${{ needs.select-one.outputs.selected_k8s_repos != '[]' }}
     uses: ./.github/workflows/snapshot-k8s.yml
+    permissions:
+      id-token: write
+      contents: read
     with:
       selected_repos: ${{ needs.select-one.outputs.selected_k8s_repos }}
-    secrets:
-      KOSLI_API_TOKEN_PROD: ${{ secrets.KOSLI_API_TOKEN_PROD }}
 
   snapshot-ecs:
     needs: [select-one, await-ci]
     if: ${{ needs.select-one.outputs.selected_ecs_repos != '[]' }}
     uses: ./.github/workflows/snapshot-ecs.yml
+    permissions:
+      id-token: write
+      contents: read
     with:
       selected_repos: ${{ needs.select-one.outputs.selected_ecs_repos }}
-    secrets:
-      KOSLI_API_TOKEN_PROD: ${{ secrets.KOSLI_API_TOKEN_PROD }}

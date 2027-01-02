@@ -7,9 +7,11 @@ on:
 jobs:
   run:
     uses: ./.github/workflows/stochastic-committer.yml
+    permissions:
+      id-token: write
+      contents: read
     with:
       repo_count: 200
       repo_chance: 5
     secrets:
       CLONE_PUSH_REPOS: ${{ secrets.CLONE_PUSH_REPOS }}
-      KOSLI_API_TOKEN_PROD: ${{ secrets.KOSLI_API_TOKEN_PROD }}

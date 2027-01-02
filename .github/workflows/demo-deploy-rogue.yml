@@ -17,11 +17,14 @@ on:
 
 env:
   KOSLI_ORG: ${{ vars.KOSLI_ORG }}
-  KOSLI_API_TOKEN_PROD: ${{ secrets.KOSLI_API_TOKEN_PROD }}
+  KOSLI_HOST: https://app.kosli.com
 
 jobs:
   deploy-rogue:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@v2
@@ -30,17 +33,21 @@ jobs:
 
       - uses: actions/checkout@v6
 
+      - name: Get Kosli credentials
+        uses: kosli-demo/actions/.github/actions/kosli-credentials@main
+        with:
+          kosli_service_account: ${{ vars.KOSLI_SERVICE_ACCOUNT }}
+
       - name: Deploy rogue-trader to staging-k8s
         run: |
           set -Eeuo pipefail
-          HOST="https://app.kosli.com"
           ENVN="staging-k8s"
 
           # Read the current snapshot (400/404 -> empty, i.e. bootstrap).
           code="$(curl --silent --show-error --retry 5 --retry-max-time 120 \
             --output current.json --write-out '%{http_code}' \
-            --header "Authorization: Bearer ${KOSLI_API_TOKEN_PROD}" \
-            "${HOST}/api/v2/snapshots/${KOSLI_ORG}/${ENVN}/-1")"
+            --header "Authorization: Bearer ${KOSLI_API_TOKEN}" \
+            "${KOSLI_HOST}/api/v2/snapshots/${KOSLI_ORG}/${ENVN}/-1")"
           if [ "${code}" = "200" ]; then
             : # use current.json as read back
           elif [ "${code}" = "400" ] || [ "${code}" = "404" ]; then
@@ -65,8 +72,8 @@ jobs:
 
           curl --fail-with-body --silent --show-error --retry 5 --retry-max-time 120 \
             --request PUT \
-            --header "Authorization: Bearer ${KOSLI_API_TOKEN_PROD}" \
+            --header "Authorization: Bearer ${KOSLI_API_TOKEN}" \
             --header "Content-Type: application/json" \
             --data @report.json \
-            "${HOST}/api/v2/environments/${KOSLI_ORG}/${ENVN}/report"
-          echo "deployed rogue-trader to ${ENVN} on ${HOST}"
+            "${KOSLI_HOST}/api/v2/environments/${KOSLI_ORG}/${ENVN}/report"
+          echo "deployed rogue-trader to ${ENVN} on ${KOSLI_HOST}"

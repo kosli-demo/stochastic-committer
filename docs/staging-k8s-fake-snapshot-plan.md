@@ -295,7 +295,8 @@ Inputs (and how they differ from `demo-snapshot.yml`):
   `select-n-repos.outputs.selected_repos`; each entry carries `repo_name`, its
   `k8s` block, and `env`. Replaces `repo_count`.
 - `scope` (required) - `staging` | `prod` | `both`; which host(s) to GET/PUT.
-- secrets `KOSLI_API_TOKEN_STAGING`, `KOSLI_API_TOKEN_PROD`; `KOSLI_ORG` via `vars`.
+- no Kosli secret: it gets short-lived tokens by an OIDC exchange, as the service
+  account in `vars.KOSLI_SERVICE_ACCOUNT`; `KOSLI_ORG` via `vars`.
 - NOT inputs: `repo_count` (never harvests all N - readback covers the rest),
   `rogue_artifact` (no rogue concept yet), `env_name` (read from the data).
 
