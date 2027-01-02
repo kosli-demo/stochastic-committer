@@ -1,0 +1,173 @@
+{
+    "$schema": "http://json-schema.org/draft-04/schema#",
+    "title": "Kosli environment report, version 1",
+    "description": "What a reporter tells Kosli about one source: a batch of claims, complete for its scope. Each claim says a workload was observed running, with the artifact each of its components runs and the instances running it.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["schema_version", "scope", "claims"],
+    "definitions": {
+        "utc_time": {
+            "description": "A UTC date-time to the second, eg 2026-10-27T09:15:02Z.",
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        },
+        "component": {
+            "description": "A named part of a workload, running one artifact.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "artifact"],
+            "properties": {
+                "name": {
+                    "description": "The part's name, eg a container name.",
+                    "type": "string",
+                    "minLength": 1
+                },
+                "artifact": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["name", "fingerprint"],
+                    "anyOf": [
+                        {"properties": {"fingerprint": {"type": "string"}}},
+                        {"required": ["unidentified"]}
+                    ],
+                    "properties": {
+                        "name": {
+                            "description": "The artifact's name as the platform reports it, eg an image name.",
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "fingerprint": {
+                            "description": "The artifact's sha256, or null when the reporter could not identify it.",
+                            "type": ["string", "null"],
+                            "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "unidentified": {
+                            "description": "Why fingerprint is null. Such an artifact is recorded as running and shows as non-compliant.",
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "properties": {
+        "schema_version": {
+            "description": "The version of this schema the report was written for. The server dispatches on it.",
+            "enum": ["1"]
+        },
+        "report_id": {
+            "description": "Made by the reporter, once per observation. With source, it is the idempotency key.",
+            "type": "string",
+            "minLength": 1
+        },
+        "reporter": {
+            "description": "The program that sent the report.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "version", "runtime", "session", "sequence"],
+            "properties": {
+                "name": {"description": "eg kosli-cli", "type": "string", "minLength": 1},
+                "version": {"description": "eg 2.12.0", "type": "string", "minLength": 1},
+                "runtime": {"description": "The reporter's name for the platform, eg agentcore.", "type": "string", "minLength": 1},
+                "interval_seconds": {"description": "How often the reporter promises to report.", "type": "integer", "minimum": 1},
+                "session": {"description": "One reporter process; a new process starts a new session.", "type": "string", "minLength": 1},
+                "sequence": {"description": "The report's place in its session, counting from 1, so a lost report shows as a gap.", "type": "integer", "minimum": 1}
+            }
+        },
+        "source": {
+            "description": "The key the report is stored under, unique per org, eg agentcore/eu-west-1/123456789012.",
+            "type": "string",
+            "minLength": 1
+        },
+        "scope": {
+            "description": "What the report is complete for. Only the whole source for now.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["all"],
+            "properties": {
+                "all": {"enum": [true]}
+            }
+        },
+        "observed_at": {
+            "description": "When the reporter looked, on the reporter's clock.",
+            "$ref": "#/definitions/utc_time"
+        },
+        "recorded_at": {
+            "description": "When the reporter sent the report, on the reporter's clock.",
+            "$ref": "#/definitions/utc_time"
+        },
+        "triggered_by": {
+            "description": "The id of the upstream event that made the reporter send the report. Stored for audit only.",
+            "type": "string",
+            "minLength": 1
+        },
+        "claims": {
+            "description": "What the reporter tells Kosli. Only observed workloads for now.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type", "workload"],
+                "properties": {
+                    "type": {"enum": ["workload.observed"]},
+                    "workload": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["components", "instances"],
+                        "properties": {
+                            "id": {
+                                "description": "The runtime's own identifier for the workload, eg an ARN or a Kubernetes UID.",
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "name": {
+                                "description": "The workload's name as people know it.",
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "kind": {
+                                "description": "The reporter's word for what sort of workload it is, eg agent, service, job.",
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "metadata": {
+                                "description": "The platform's own data about the workload. Stored and shown, never judged.",
+                                "type": "object"
+                            },
+                            "components": {
+                                "description": "The named parts of the workload, each running one artifact. This is what is judged.",
+                                "type": "array",
+                                "items": {"$ref": "#/definitions/component"}
+                            },
+                            "instances": {
+                                "description": "The running copies of the whole workload. A change to them alone never produces a snapshot or a verdict.",
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "properties": {
+                                        "id": {
+                                            "description": "The instance's id, eg a pod name or a task ARN.",
+                                            "type": "string",
+                                            "minLength": 1
+                                        },
+                                        "started_at": {
+                                            "description": "When the instance started. Sent only by a reporter that knows it.",
+                                            "$ref": "#/definitions/utc_time"
+                                        },
+                                        "components": {
+                                            "description": "Only where this instance runs something other than the workload's components, during a rollout.",
+                                            "type": "array",
+                                            "items": {"$ref": "#/definitions/component"}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
