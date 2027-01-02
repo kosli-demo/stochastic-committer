@@ -30,7 +30,7 @@ jobs:
       # Provides the commit message and author pools. This is a checkout, and not a
       # curl of the two files from raw.githubusercontent.com, because that CDN
       # repeatedly returns 503s for longer than curl --retry 5 lasts (about 31s).
-      # It failed the nightly runs of 2026-12-26 and 2026-12-27. This job runs once
+      # It failed the 00:00 cron runs of 2026-12-26 and 2026-12-27. This job runs once
       # per selected repo, so one failed fetch in any of them fails the whole run.
       # The commit step already needs github.com for its clones, so a checkout adds
       # no other host to depend on.

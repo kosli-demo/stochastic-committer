@@ -87,18 +87,18 @@ Each step is one pull request. The K8S one waits until the ECS one is verified i
 
 Before merging each pull request:
 
-- [ ] `tests/run_tests.sh` passes, read from its whole output, as its exit status does not
+- [x] `tests/run_tests.sh` passes, read from its whole output, as its exit status does not
       cover every test file.
-- [ ] For each fixture the tests use, `--blue-green` and `--drop` included, the version 1
+- [x] For each fixture the tests use, `--blue-green` and `--drop` included, the version 1
       report reduces to exactly the typed report the unchanged builder makes.
-- [ ] Against a local Kosli server, a version 1 report of the state a typed report has just
+- [x] Against a local Kosli server, a version 1 report of the state a typed report has just
       recorded makes no new snapshot.
 
 After merging each pull request:
 
-- [ ] `rebuild-and-snapshot-one-repo.yml`, run for one repo of that type, succeeds. The
+- [x] `rebuild-and-snapshot-one-repo.yml`, run for one repo of that type, succeeds. The
       environment shows the overlap snapshot, then the cutover one, both with provenance.
-- [ ] K8S only: `demo-deploy-rogue.yml` turns `staging-k8s` non-compliant, and
+- [x] K8S only: `demo-deploy-rogue.yml` turns `staging-k8s` non-compliant, and
       `demo-reset-to-green.yml` turns it compliant again.
 - [ ] The next cron run succeeds.
 
