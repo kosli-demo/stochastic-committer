@@ -55,8 +55,13 @@ compliant.
 
 ## Procedure
 
-1. **Confirm the secret.** The demo writes only to `https://app.kosli.com`,
-   using the `KOSLI_API_TOKEN_PROD` org secret, which must be set.
+1. **Confirm the Kosli credentials.** The demo writes only to
+   `https://app.kosli.com`, with short-lived tokens got by an OIDC exchange. The
+   `KOSLI_SERVICE_ACCOUNT` org variable must name a service account in the Kosli
+   org, with role `member`, whose trust rules admit jobs on `main` in the
+   kosli-demo repos, for up to 900 seconds. A repo created after 15 July 2026
+   presents `repo:kosli-demo@271481721/...` as its `sub` and an earlier one
+   `repo:kosli-demo/...`, so each form needs its own trust rule.
 
 2. **Dispatch the bootstrap run.** Trigger `stochastic-committer.yml` via
    `workflow_dispatch` with the bootstrap parameters:

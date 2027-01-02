@@ -16,20 +16,21 @@ on:
         description: 'JSON list of repos committed this run (from select-n-repos), each with its ecs block and env'
         type: string
         required: true
-    secrets:
-      KOSLI_API_TOKEN_PROD:
-        required: true
 
 # The demo reports only to prod.
 env:
   KOSLI_ORG: ${{ vars.KOSLI_ORG }}
   KOSLI_HOST: https://app.kosli.com
-  KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN_PROD }}
   SELECTED_REPOS: ${{ inputs.selected_repos }}
 
 jobs:
+  # Gets its Kosli tokens by an OIDC exchange, so every calling job, at each
+  # level, must grant these permissions too.
   snapshot-ecs:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@v2
@@ -42,6 +43,14 @@ jobs:
         uses: kosli-dev/setup-cli-action@v5
         with:
           version: ${{ vars.KOSLI_CLI_VERSION }}
+
+      # The next step takes 1 to 1.5s a repo, so a bootstrap run that selects every
+      # repo can outlast the default five minutes.
+      - name: Get Kosli credentials for the fresh facts
+        uses: kosli-demo/actions/.github/actions/kosli-credentials@main
+        with:
+          kosli_service_account: ${{ vars.KOSLI_SERVICE_ACCOUNT }}
+          duration_seconds: 900
 
       - name: Build fresh facts (host-independent)
         run: |
@@ -74,6 +83,11 @@ jobs:
             if [ "${code}" = "200" ] && [ "$(jq 'length' "${body}")" -gt 0 ]; then
               jq --arg r "${repo}" --slurpfile a "${body}" '.[$r] = $a[0]' artifacts.json > tmp.json
               mv tmp.json artifacts.json
+            elif [ "${code}" = "401" ] || [ "${code}" = "403" ]; then
+              # A refused token says nothing about the repo's artifacts.
+              echo "GET artifacts for ${repo} refused on ${KOSLI_HOST}: ${code}"
+              cat "${body}"
+              exit 1
             else
               echo "skipping ${repo}: no flow artifacts (http ${code})"
             fi
@@ -111,6 +125,11 @@ jobs:
 
           python3 bin/ecs_build_fresh_facts.py \
             --all-repos selected_repos.json --attested attested.json > fresh.json
+
+      - name: Get Kosli credentials for the report
+        uses: kosli-demo/actions/.github/actions/kosli-credentials@main
+        with:
+          kosli_service_account: ${{ vars.KOSLI_SERVICE_ACCOUNT }}
 
       - name: Reconcile against readback and report
         run: |
