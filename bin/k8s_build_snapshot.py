@@ -2,8 +2,8 @@
 """Build the next fake K8S environment snapshot report for Kosli.
 
 Reconciles the current snapshot with this run's fresh facts (new or changed
-repos) into the report payload for
-  PUT /api/v2/environments/{org}/{env}/report/K8S
+repos) into the version 1 report payload for
+  PUT /api/v2/environments/{org}/{env}/report
 
 With no --current snapshot this is the bootstrap case: every fresh fact is
 introduced as a running artifact. Repos in --current that are not in --fresh are
@@ -12,11 +12,9 @@ copied verbatim, so unchanged repos never need re-harvesting and do not churn.
 
 import argparse
 import json
-import re
 import sys
 
-
-_DIGEST_RE = re.compile(r"^[a-f0-9]{64}$")
+from environment_report_v1 import component, full_report, utc_time
 
 
 def repo_name_from_image_ref(image_ref):
@@ -25,30 +23,26 @@ def repo_name_from_image_ref(image_ref):
     return last_segment.split("@", 1)[0].split(":", 1)[0]
 
 
-def _validate_digest(digest, image_ref):
-    """Raise ValueError unless digest is a bare 64-hex sha256 (no sha256: prefix)."""
-    if not isinstance(digest, str) or not _DIGEST_RE.match(digest):
-        raise ValueError(
-            f"digest for '{image_ref}' must be 64 lowercase hex chars "
-            f"(no 'sha256:' prefix), got '{digest}'"
-        )
-
-
-def artifact_entry(fact):
-    """Build one K8SArtifact wire entry from a facts dict."""
-    _validate_digest(fact["digest"], fact["image_ref"])
-    return {
-        "podName": fact["pod_name"],
-        "namespace": fact["namespace"],
-        "digests": {fact["image_ref"]: fact["digest"]},
-        "creationTimestamp": fact["creation_timestamp"],
-        "owners": fact["owners"],
-    }
-
-
 def build_report(facts):
-    """Assemble the K8S report payload from an iterable of facts dicts."""
-    return {"type": "K8S", "artifacts": [artifact_entry(fact) for fact in facts]}
+    """The report that the facts' pods are all that is running."""
+    return full_report([pod_workload(fact) for fact in facts])
+
+
+def pod_workload(fact):
+    """A pod as a workload of its own, with itself as the one instance."""
+    return {
+        "metadata": {
+            "k8s.namespace.name": fact["namespace"],
+            "k8s.pod.owners": fact["owners"],
+        },
+        "components": [component(fact)],
+        "instances": [
+            {
+                "id": fact["pod_name"],
+                "started_at": utc_time(fact["creation_timestamp"]),
+            }
+        ],
+    }
 
 
 def facts_from_snapshot(snapshot):

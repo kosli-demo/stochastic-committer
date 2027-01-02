@@ -18,12 +18,27 @@ test_fresh_facts_feed_the_snapshot_builder_into_a_valid_report()
 {
   run_pipeline
   assert_status_0
-  assertEquals "type"              "K8S" "$(jq -r '.type' "${stdoutF}")"
-  assertEquals "artifact count"    "1" "$(jq '.artifacts | length' "${stdoutF}")"
-  assertEquals "digest mapping"    "${DIGEST}" "$(jq -r --arg r "${IMAGE_REF}" '.artifacts[0].digests[$r]' "${stdoutF}")"
-  assertEquals "podName"           "golden-ledger-7d9f8c6b5-x4k2p" "$(jq -r '.artifacts[0].podName' "${stdoutF}")"
-  assertEquals "creationTimestamp" "1783600000" "$(jq '.artifacts[0].creationTimestamp' "${stdoutF}")"
-  assertEquals "owner kind"        "ReplicaSet" "$(jq -r '.artifacts[0].owners[0].kind' "${stdoutF}")"
+  assert_report_equals <<EOF
+{
+  "schema_version": "1",
+  "scope": {"all": true},
+  "claims": [
+    {
+      "type": "workload.observed",
+      "workload": {
+        "metadata": {
+          "k8s.namespace.name": "beta",
+          "k8s.pod.owners": $(jq '.[0].k8s.owners' "${my_dir}/fixtures/k8s/all-repos-golden-ledger.json")
+        },
+        "components": [
+          {"name": "golden-ledger", "artifact": {"name": "${IMAGE_REF}", "fingerprint": "${DIGEST}"}}
+        ],
+        "instances": [{"id": "golden-ledger-7d9f8c6b5-x4k2p", "started_at": "2026-07-09T12:26:40Z"}]
+      }
+    }
+  ]
+}
+EOF
 }
 
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -42,4 +57,5 @@ run_pipeline()
 
 echo "::${0##*/}"
 . ${my_dir}/shunit2_helpers.sh
+. ${my_dir}/environment_report_v1_helpers.sh
 . ${my_dir}/shunit2

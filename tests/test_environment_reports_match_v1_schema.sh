@@ -8,6 +8,7 @@
 
 readonly my_dir="$(cd "$(dirname "${0}")" && pwd)"
 readonly ECS_BUILDER="${my_dir}/../bin/ecs_build_snapshot.py"
+readonly K8S_BUILDER="${my_dir}/../bin/k8s_build_snapshot.py"
 readonly SCHEMA="${my_dir}/fixtures/shared/environment_report_v1.schema.json"
 readonly VALIDATOR="check-jsonschema@0.33.0"
 
@@ -36,7 +37,21 @@ test_ecs_blue_green_overlap_report_is_valid()
 }
 
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-# Proves the two tests above can fail: a report with one extra key is refused.
+# Blue and green K8S pods are separate workloads, so an overlap report has the same
+# shape as any other.
+
+test_k8s_report_of_unchanged_and_changed_repos_is_valid()
+{
+  "${K8S_BUILDER}" \
+    --current "${my_dir}/fixtures/k8s/two-repo-current-snapshot.json" \
+    --fresh   "${my_dir}/fixtures/k8s/one-repo-fresh-facts.json" \
+    --blue-green > "${SHUNIT_TMPDIR}/report.json"
+  validate "${SHUNIT_TMPDIR}/report.json"
+  assert_status_0
+}
+
+# - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+# Proves the tests above can fail: a report with one extra key is refused.
 
 test_report_with_an_unknown_key_is_refused()
 {

@@ -47,10 +47,10 @@ jobs:
 
           python3 bin/k8s_build_snapshot.py --current current.json --drop rogue-trader > report.json
 
-          curl --fail --silent --show-error --retry 5 --retry-max-time 120 \
+          curl --fail-with-body --silent --show-error --retry 5 --retry-max-time 120 \
             --request PUT \
             --header "Authorization: Bearer ${KOSLI_API_TOKEN_PROD}" \
             --header "Content-Type: application/json" \
             --data @report.json \
-            "${HOST}/api/v2/environments/${KOSLI_ORG}/${ENVN}/report/K8S"
+            "${HOST}/api/v2/environments/${KOSLI_ORG}/${ENVN}/report"
           echo "removed rogue-trader from ${ENVN} on ${HOST}"
