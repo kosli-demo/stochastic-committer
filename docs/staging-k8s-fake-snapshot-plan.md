@@ -223,7 +223,7 @@ the readback. No per-repo runtime state is persisted between runs.
    `main-cronjob.yml`) so nothing runs mid-migration.
 2. **Land option A** in `secure-docker-build.yml` (attest the real image digest).
 3. **Rewire** the committer's snapshot job to the K8S path (`k8s_build_fresh_facts.py`
-   -> `k8s_build_snapshot.py` -> PUT `.../staging-k8s/report/K8S`, both hosts),
+   -> `k8s_build_snapshot.py` -> PUT `.../staging-k8s/report`, both hosts),
    replacing the server-type `demo-snapshot.yml`.
 4. **Run once** with `repo_count=200`, `repo_chance=100`: commits + CIs all 200
    (real-digest attestations land first), then the rewired snapshot job harvests
@@ -253,7 +253,7 @@ GET  /api/v2/artifacts/kosli-demo/<repo>-ci
 # read latest snapshot (read-only)
 GET  /api/v2/snapshots/kosli-demo/staging-k8s/-1
 # report a snapshot (WRITE; real token; never sent autonomously)
-PUT  /api/v2/environments/kosli-demo/staging-k8s/report/K8S
+PUT  /api/v2/environments/kosli-demo/staging-k8s/report
 ```
 
 ## 14. Open decisions
@@ -325,7 +325,7 @@ Steps (per host in `scope`, per env group):
 3. `GET /api/v2/snapshots/{org}/<env>/-1` -> current (400/404 -> empty; a fresh
    env with no snapshots returns 400).
 4. `k8s_build_snapshot.py --current current --fresh fresh` -> report.
-5. `PUT /api/v2/environments/{org}/<env>/report/K8S`.
+5. `PUT /api/v2/environments/{org}/<env>/report`.
 
 Open questions for this workflow are tracked in section 14 (creationTimestamp
 source, failed-CI selected repo, per-host readback, K8S rogue path).

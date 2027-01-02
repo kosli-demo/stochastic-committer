@@ -144,12 +144,12 @@ jobs:
           python3 bin/k8s_build_snapshot.py --current current.json --fresh fresh.json > report.json
 
           put() {
-            curl --fail --silent --show-error --retry 5 --retry-max-time 120 \
+            curl --fail-with-body --silent --show-error --retry 5 --retry-max-time 120 \
               --request PUT \
               --header "Authorization: Bearer ${KOSLI_API_TOKEN}" \
               --header "Content-Type: application/json" \
               --data @"${1}" \
-              "${KOSLI_HOST}/api/v2/environments/${KOSLI_ORG}/${ENV}/report/K8S"
+              "${KOSLI_HOST}/api/v2/environments/${KOSLI_ORG}/${ENV}/report"
           }
 
           # When a repo changed, PUT the overlap (2 artifacts) first so it lingers

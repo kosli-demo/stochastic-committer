@@ -74,14 +74,14 @@ Each step is one pull request. The K8S one waits until the ECS one is verified i
 
 ### K8S
 
-- [ ] `tests/test_k8s_build_snapshot.sh` and
+- [x] `tests/test_k8s_build_snapshot.sh` and
       `tests/test_k8s_fresh_facts_to_snapshot_end_to_end.sh`, in the same way, and K8S cases
       in the schema test.
-- [ ] `bin/k8s_build_snapshot.py` builds a version 1 report, with the shared module.
-- [ ] Every workflow that sends its output changes in the same pull request:
+- [x] `bin/k8s_build_snapshot.py` builds a version 1 report, with the shared module.
+- [x] Every workflow that sends its output changes in the same pull request:
       `snapshot-k8s.yml`, `demo-deploy-rogue.yml`, `demo-reset-to-green.yml` and
       `switch-repos-k8s-to-ecs.yml`.
-- [ ] `docs/staging-k8s-fake-snapshot-plan.md` names the generic end-point.
+- [x] `docs/staging-k8s-fake-snapshot-plan.md` names the generic end-point.
 
 ## 4. Verification
 
